@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>P2Pool node dashboard</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 24px; background: #111; color: #eee; }
+    h1 { margin-top: 0; }
+    .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+    .card { background: #1c1c1c; border: 1px solid #333; border-radius: 10px; padding: 12px; }
+    .k { color: #aaa; font-size: 13px; }
+    .v { font-size: 22px; margin-top: 4px; }
+    table { width: 100%; border-collapse: collapse; }
+    td, th { padding: 6px; border-bottom: 1px solid #333; font-size: 13px; }
+    a { color: #f39c12; }
+    .muted { color: #999; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <h1>P2Pool — local dashboard</h1>
+  <p class="muted">Обновление каждые 5 сек · Источник: <code>/api/*</code></p>
+
+  <div class="grid">
+    <div class="card"><div class="k">Pool hashrate</div><div id="poolHashrate" class="v">-</div></div>
+    <div class="card"><div class="k">Pool miners</div><div id="poolMiners" class="v">-</div></div>
+    <div class="card"><div class="k">Monero network height</div><div id="networkHeight" class="v">-</div></div>
+    <div class="card"><div class="k">Sidechain height</div><div id="sideHeight" class="v">-</div></div>
+    <div class="card"><div class="k">Last pool block</div><div id="lastBlock" class="v">-</div></div>
+    <div class="card"><div class="k">PPLNS window</div><div id="pplns" class="v">-</div></div>
+  </div>
+
+  <div class="card" style="margin-top:12px;">
+    <div class="k">Последние блоки sidechain</div>
+    <table>
+      <thead><tr><th>Height</th><th>Hash</th><th>Age (s)</th></tr></thead>
+      <tbody id="blocks"></tbody>
+    </table>
+  </div>
+
+  <p class="muted">Внешняя статистика: <a href="https://p2pool.observer/" target="_blank" rel="noreferrer">p2pool.observer</a></p>
+
+  <script>
+    const fmtHs = (h) => {
+      if (!Number.isFinite(h)) return '-';
+      if (h >= 1e9) return (h / 1e9).toFixed(3) + ' GH/s';
+      if (h >= 1e6) return (h / 1e6).toFixed(3) + ' MH/s';
+      if (h >= 1e3) return (h / 1e3).toFixed(3) + ' KH/s';
+      return h.toFixed(1) + ' H/s';
+    };
+
+    async function loadJson(url) {
+      const r = await fetch(url, { cache: 'no-store' });
+      if (!r.ok) throw new Error(url + ' -> ' + r.status);
+      return r.json();
+    }
+
+    async function tick() {
+      try {
+        const [pool, net, blocks] = await Promise.all([
+          loadJson('/api/pool/stats'),
+          loadJson('/api/network/stats'),
+          loadJson('/api/pool/blocks'),
+        ]);
+
+        const s = pool.pool_statistics || {};
+        document.getElementById('poolHashrate').textContent = fmtHs((s.hashRate || 0));
+        document.getElementById('poolMiners').textContent = String(s.miners ?? '-');
+        document.getElementById('networkHeight').textContent = String(net.height ?? '-');
+        document.getElementById('sideHeight').textContent = String(s.sidechainHeight ?? '-');
+        document.getElementById('lastBlock').textContent = String(s.lastBlockFound ?? 'N/A');
+        document.getElementById('pplns').textContent = String(s.pplnsWindowSize ?? '-') + ' blocks';
+
+        const now = Math.floor(Date.now() / 1000);
+        const rows = (Array.isArray(blocks) ? blocks.slice(0, 10) : []).map((b) => {
+          const hash = String(b.hash || '').slice(0, 16) + '…';
+          const age = b.ts ? Math.max(0, now - b.ts) : '-';
+          return `<tr><td>${b.height ?? '-'}</td><td>${hash}</td><td>${age}</td></tr>`;
+        }).join('');
+        document.getElementById('blocks').innerHTML = rows || '<tr><td colspan="3">Нет данных (идёт синхронизация)</td></tr>';
+      } catch (e) {
+        document.getElementById('blocks').innerHTML = `<tr><td colspan="3">Ошибка чтения API: ${e.message}</td></tr>`;
+      }
+    }
+
+    tick();
+    setInterval(tick, 5000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,80 @@
+name: ${STACK_NAME:-p2pool-node-1}
+
+services:
+  monerod:
+    image: ${MONEROD_IMAGE:-ghcr.io/sethforprivacy/simple-monerod:latest}
+    restart: unless-stopped
+    volumes:
+      - ${MONEROD_DATA_DIR:-./data/monero}:/home/monero
+      - /dev/hugepages:/dev/hugepages:rw
+    ports:
+      - "${MONEROD_P2P_BIND_IP:-0.0.0.0}:${MONEROD_P2P_PORT:-18080}:${MONEROD_P2P_INTERNAL_PORT:-18080}/tcp"
+      - "${MONEROD_RPC_BIND_IP:-127.0.0.1}:${MONEROD_RPC_PORT:-18081}:${MONEROD_RPC_INTERNAL_PORT:-18081}/tcp"
+      - "${MONEROD_ZMQ_BIND_IP:-127.0.0.1}:${MONEROD_ZMQ_PORT:-18083}:${MONEROD_ZMQ_INTERNAL_PORT:-18083}/tcp"
+    command: >-
+      --zmq-pub=tcp://${MONEROD_ZMQ_INTERNAL_IP:-0.0.0.0}:${MONEROD_ZMQ_INTERNAL_PORT:-18083}
+      --enforce-dns-checkpointing
+      --enable-dns-blocklist
+      --out-peers=${MONEROD_OUT_PEERS:-16}
+      --in-peers=${MONEROD_IN_PEERS:-32}
+      --add-priority-node=${MONEROD_PRIORITY_NODE_1:-nodes.hashvault.pro:18080}
+      --add-priority-node=${MONEROD_PRIORITY_NODE_2:-p2pmd.xmrvsbeast.com:18080}
+      --p2p-bind-ip=${MONEROD_P2P_INTERNAL_IP:-0.0.0.0}
+      --p2p-bind-port=${MONEROD_P2P_INTERNAL_PORT:-18080}
+      --rpc-bind-ip=${MONEROD_RPC_INTERNAL_IP:-0.0.0.0}
+      --rpc-bind-port=${MONEROD_RPC_INTERNAL_PORT:-18081}
+      --restricted-rpc
+      --confirm-external-bind
+      --log-level=0
+      ${MONEROD_EXTRA_FLAGS---prune-blockchain --sync-pruned-blocks --fast-block-sync=1}
+    logging:
+      driver: json-file
+      options:
+        max-size: "25m"
+        max-file: "5"
+
+  p2pool:
+    image: ${P2POOL_IMAGE:-ghcr.io/sethforprivacy/p2pool:latest}
+    tty: true
+    stdin_open: true
+    restart: unless-stopped
+    depends_on:
+      - monerod
+    volumes:
+      - ${P2POOL_DATA_DIR:-./data/p2pool}:/home/p2pool/.p2pool
+      - /dev/hugepages:/dev/hugepages:rw
+    ports:
+      - "${STRATUM_BIND_IP:-0.0.0.0}:${STRATUM_PORT:-3333}:${P2POOL_STRATUM_INTERNAL_PORT:-3333}/tcp"
+      - "${P2POOL_P2P_BIND_IP:-0.0.0.0}:${P2POOL_P2P_PORT:-37888}:${P2POOL_P2P_INTERNAL_PORT:-37888}/tcp"
+    command: >-
+      --host monerod
+      --rpc-port ${MONEROD_RPC_INTERNAL_PORT:-18081}
+      --zmq-port ${MONEROD_ZMQ_INTERNAL_PORT:-18083}
+      --wallet ${WALLET}
+      --stratum ${P2POOL_STRATUM_INTERNAL_IP:-0.0.0.0}:${P2POOL_STRATUM_INTERNAL_PORT:-3333}
+      --p2p ${P2POOL_P2P_INTERNAL_IP:-0.0.0.0}:${P2POOL_P2P_INTERNAL_PORT:-37888}
+      --data-api /home/p2pool/.p2pool/api
+      --loglevel ${P2POOL_LOGLEVEL:-3}
+      ${P2POOL_SIDECHAIN---mini}
+      ${P2POOL_EXTRA_FLAGS---no-igd}
+    logging:
+      driver: json-file
+      options:
+        max-size: "25m"
+        max-file: "5"
+
+  web:
+    image: ${WEB_IMAGE:-nginx:alpine}
+    restart: unless-stopped
+    depends_on:
+      - p2pool
+    ports:
+      - "${WEB_BIND_IP:-0.0.0.0}:${WEB_PORT:-3380}:80/tcp"
+    volumes:
+      - ./web/index.html:/usr/share/nginx/html/index.html:ro
+      - ${P2POOL_DATA_DIR:-./data/p2pool}/api:/usr/share/nginx/html/api:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
