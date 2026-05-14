@@ -5,8 +5,8 @@ services:
     image: ${MONEROD_IMAGE:-ghcr.io/sethforprivacy/simple-monerod:latest}
     restart: unless-stopped
     volumes:
-      - ${MONEROD_DATA_DIR:-./data/monero}:/home/monero
-      - /dev/hugepages:/dev/hugepages:rw
+      - monero_data:/home/monero
+      # - /dev/hugepages:/dev/hugepages:rw  # Commented out for Railway compatibility
     ports:
       - "${MONEROD_P2P_BIND_IP:-0.0.0.0}:${MONEROD_P2P_PORT:-18080}:${MONEROD_P2P_INTERNAL_PORT:-18080}/tcp"
       - "${MONEROD_RPC_BIND_IP:-127.0.0.1}:${MONEROD_RPC_PORT:-18081}:${MONEROD_RPC_INTERNAL_PORT:-18081}/tcp"
@@ -41,8 +41,8 @@ services:
     depends_on:
       - monerod
     volumes:
-      - ${P2POOL_DATA_DIR:-./data/p2pool}:/home/p2pool/.p2pool
-      - /dev/hugepages:/dev/hugepages:rw
+      - p2pool_data:/home/p2pool/.p2pool
+      # - /dev/hugepages:/dev/hugepages:rw  # Commented out for Railway compatibility
     ports:
       - "${STRATUM_BIND_IP:-0.0.0.0}:${STRATUM_PORT:-3333}:${P2POOL_STRATUM_INTERNAL_PORT:-3333}/tcp"
       - "${P2POOL_P2P_BIND_IP:-0.0.0.0}:${P2POOL_P2P_PORT:-37888}:${P2POOL_P2P_INTERNAL_PORT:-37888}/tcp"
@@ -72,9 +72,13 @@ services:
       - "${WEB_BIND_IP:-0.0.0.0}:${WEB_PORT:-3380}:80/tcp"
     volumes:
       - ./web/index.html:/usr/share/nginx/html/index.html:ro
-      - ${P2POOL_DATA_DIR:-./data/p2pool}/api:/usr/share/nginx/html/api:ro
+      - p2pool_data:/usr/share/nginx/html/api:ro
     logging:
       driver: json-file
       options:
         max-size: "10m"
         max-file: "3"
+
+volumes:
+  monero_data:
+  p2pool_data:
