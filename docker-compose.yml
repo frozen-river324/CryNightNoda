@@ -64,14 +64,13 @@ services:
         max-file: "5"
 
   web:
-    image: ${WEB_IMAGE:-nginx:alpine}
+    build: ./web
     restart: unless-stopped
     depends_on:
       - p2pool
     ports:
       - "${WEB_BIND_IP:-0.0.0.0}:${WEB_PORT:-3380}:80/tcp"
     volumes:
-      - ./web/index.html:/usr/share/nginx/html/index.html:ro
       - p2pool_data:/usr/share/nginx/html/api:ro
     logging:
       driver: json-file
